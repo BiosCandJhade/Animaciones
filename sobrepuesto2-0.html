@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Demo: Varios Overlays sin destruir contenido</title>
+<style>
+  :root{
+    --sidebar-w: 220px;
+    --bg: #071023;
+    --panel: #0b1220;
+    --muted: #9fb0c8;
+    --accent: linear-gradient(135deg,#4facfe,#845ec2);
+    --overlay-z: 900;
+    --sidebar-z: 1000; /* sidebar por encima del overlay */
+    --transition: 320ms cubic-bezier(.2,.9,.25,1);
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:var(--muted);-webkit-font-smoothing:antialiased}
+  .app{display:flex;min-height:100vh;gap:18px;padding:18px;}
+
+  /* ====== SIDEBAR (SIEMPRE VISIBLE) ====== */
+  .sidebar{
+    width:var(--sidebar-w);
+    min-width:var(--sidebar-w);
+    background:var(--panel);
+    border-radius:12px;
+    padding:14px;
+    position:relative;
+    z-index:var(--sidebar-z); /* must be above overlays */
+    box-shadow:0 12px 40px rgba(0,0,0,0.6);
+    display:flex;flex-direction:column;gap:10px;
+  }
+  .logo{height:46px;border-radius:8px;background:var(--accent);box-shadow:0 8px 24px rgba(78,120,240,0.12)}
+  .btn{
+    padding:10px 12px;border-radius:8px;border:0;background:linear-gradient(90deg,#4facfe,#845ec2);color:white;cursor:pointer;
+    transition:transform var(--transition), box-shadow var(--transition);
+  }
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .btn:active{transform:translateY(1px)}
+
+  /* ====== MAIN CONTAINER ====== */
+  .main{flex:1;display:flex;flex-direction:column;gap:12px}
+  .container{
+    position:relative; /* overlays positioned relative to this */
+    border-radius:12px;background:linear-gradient(180deg,#061123,#071022);
+    padding:12px;min-height:60vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,0.6)
+  }
+
+  /* Content sample (stays under overlays) */
+  .content{padding:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:8px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:10px;margin-bottom:12px;color:#e7eefc}
+
+  /* ====== BASE OVERLAY (single element, mode changed by class) ====== */
+  .overlay {
+    position: absolute;
+    inset: 0;                     /* ocupa TODO el .container */
+    z-index: var(--overlay-z);    /* debajo de la sidebar */
+    display: grid;
+    place-items: center;
+    pointer-events: none;         /* por defecto no captura eventos hasta abrir */
+    opacity: 0;
+    transition: opacity var(--transition), transform var(--transition);
+  }
+  .overlay.open{
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  /* ----- 1) Overlay clásico: fondo semi + cuadro centrado ----- */
+  .overlay.classic{
+    background: rgba(0,0,0,0.55);
+  }
+  .overlay.classic .modal {
+    width: min(720px, 92%);
+    background: rgba(255,255,255,0.04);
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 28px 80px rgba(0,0,0,0.6);
+    transform-origin: center;
+    transform: translateY(8px) scale(0.98);
+    transition: transform var(--transition);
+  }
+  .overlay.classic.open .modal{ transform: translateY(0) scale(1) }
+
+  /* ----- 2) Overlay lateral: panel que entra desde derecha (o left con modifier) ----- */
+  .overlay.side { background: linear-gradient(0deg, transparent 60%, rgba(0,0,0,0.12) 100%); pointer-events:auto; display:block; }
+  .overlay.side .side-panel {
+    position: absolute;
+    top: 0;
+    right: -100%;
+    width: min(440px, 92%);
+    height: 100%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+    box-shadow: -18px 6px 80px rgba(2,6,23,0.6);
+    transition: right 420ms cubic-bezier(.2,.9,.25,1);
+    padding: 18px;
+    border-radius: 0 12px 12px 0;
+  }
+  .overlay.side.open .side-panel{ right: 0; }
+  /* modifier: slide from left */
+  .overlay.side.left .side-panel{ left: -100%; right: auto; border-radius: 12px 0 0 12px; }
+  .overlay.side.left.open .side-panel{ left: 0; }
+
+  /* ----- 3) Top / Bottom bar overlay ----- */
+  .overlay.bar { pointer-events:auto; display:block; }
+  .overlay.bar .bar-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    background: linear-gradient(90deg, rgba(78,140,254,0.12), rgba(157,90,255,0.12));
+    overflow: hidden;
+    transition: height 380ms cubic-bezier(.2,.9,.25,1), transform 300ms;
+    display:flex;align-items:center;justify-content:center;padding:10px;
+  }
+  .overlay.bar.top .bar-panel{ top: 0; transform-origin: top; border-radius: 12px 12px 0 0; }
+  .overlay.bar.bottom .bar-panel{ bottom: 0; transform-origin: bottom; border-radius: 0 0 12px 12px; }
+  .overlay.bar.open .bar-panel{ height: 88px; }
+
+  /* ----- 4) Overlay forma personalizada (círculo) ----- */
+  .overlay.shape{
+    background: rgba(0,0,0,0.28);
+  }
+  .overlay.shape .shape-svg {
+    width: min(60vmin, 520px);
+    height: min(60vmin, 520px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, rgba(157,90,255,0.25), rgba(78,140,254,0.12));
+    display:grid;place-items:center;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.6);
+    transform: scale(.92);
+    transition: transform var(--transition), opacity var(--transition);
+  }
+  .overlay.shape.open .shape-svg{ transform: scale(1); }
+
+  /* ----- 5) Overlay con degradado animado ----- */
+  .overlay.gradient{
+    background: linear-gradient(180deg, rgba(0,0,0,0.3), rgba(0,0,0,0.5));
+  }
+  .overlay.gradient .animated-bg{
+    position:absolute; inset:0; z-index:1; pointer-events:none;
+    background: conic-gradient(from 0deg at 50% 50%, rgba(78,140,254,0.14), rgba(157,90,255,0.14), rgba(255,170,60,0.12), rgba(78,140,254,0.14));
+    mix-blend-mode: screen; opacity:0; transform:scale(1.06);
+    transition:opacity 520ms ease, transform 520ms ease;
+  }
+  .overlay.gradient.open .animated-bg{ opacity:1; transform:scale(1); animation:spin 10s linear infinite; }
+  @keyframes spin{ from{transform:rotate(0deg) scale(1)} to{transform:rotate(360deg) scale(1)} }
+
+  /* Common inner panels style */
+  .close-btn{
+    padding:8px 10px;border-radius:8px;border:0;background:rgba(255,255,255,0.06);color:var(--muted);cursor:pointer;margin-left:8px;
+  }
+  .modal h3, .side-panel h3, .bar-panel h3 { color: #fff; margin: 0 0 8px 0 }
+  .muted{color:var(--muted)}
+
+  /* Responsive */
+  @media (max-width:880px){
+    .app{flex-direction:column;}
+    .sidebar{width:100%;min-width:unset;display:flex;flex-direction:row;gap:6px;padding:8px;border-radius:10px;overflow:auto}
+    .overlay.side .side-panel{ width: 86vw }
+    .overlay.shape .shape-svg{ width: min(70vmin, 420px); height: min(70vmin, 420px) }
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Barra lateral (z-index superior) -->
+    <aside class="sidebar" aria-label="barra lateral con botones">
+      <div class="logo" aria-hidden></div>
+      <button class="btn" data-overlay="classic">Overlay clásico</button>
+      <button class="btn" data-overlay="side">Overlay lateral (derecha)</button>
+      <button class="btn" data-overlay="side-left">Overlay lateral (izquierda)</button>
+      <button class="btn" data-overlay="bar-top">Overlay superior</button>
+      <button class="btn" data-overlay="bar-bottom">Overlay inferior</button>
+      <button class="btn" data-overlay="shape">Overlay con forma</button>
+      <button class="btn" data-overlay="gradient">Overlay degradado animado</button>
+      <button class="btn secondary" id="btnCloseAll">Cerrar overlays</button>
+    </aside>
+
+    <!-- Contenedor principal: overlays se insertarán aquí y NO cubrirán la sidebar -->
+    <main class="main">
+      <section class="container" id="container" aria-live="polite">
+        <div class="content" id="content">
+          <div class="card"><h3 style="margin:0;color:#fff">Contenido 1</h3><p class="muted">El contenido permanece debajo de los overlays.</p></div>
+          <div class="card"><h3 style="margin:0;color:#fff">Contenido 2</h3><p class="muted">Prueba abrir distintos overlays desde la barra lateral.</p></div>
+          <div class="card"><h3 style="margin:0;color:#fff">Contenido 3</h3><p class="muted">Cerrar con Esc, clic fuera o botón de cerrar.</p></div>
+        </div>
+
+        <!-- Single overlay element (reutilizable): cambia su clase según el tipo -->
+        <div class="overlay" id="overlay" aria-hidden="true" role="dialog">
+
+          <!-- Classic modal (centered box) -->
+          <div class="modal" id="classicModal" style="display:none">
+            <h3>Modal clásico</h3>
+            <p class="muted">Fondo semi y cuadro centrado. El contenido debajo se mantiene intacto.</p>
+            <div style="margin-top:12px;text-align:right">
+              <button class="close-btn" data-close>Cancelar</button>
+              <button class="btn" data-close>Entendido</button>
+            </div>
+          </div>
+
+          <!-- Side panel -->
+          <div class="side-panel" id="sidePanel" style="display:none">
+            <h3>Panel lateral</h3>
+            <p class="muted">Este panel entra desde el lateral y no destruye contenido.</p>
+            <div style="margin-top:12px"><button class="close-btn" data-close>Cerrar</button></div>
+          </div>
+
+          <!-- Top/Bottom bar -->
+          <div class="bar-panel" id="barPanel" style="display:none">
+            <div style="width:100%;display:flex;align-items:center;justify-content:space-between">
+              <div><h3 style="margin:0">Barra desplegable</h3><div class="muted">Se despliega desde arriba o abajo</div></div>
+              <div><button class="close-btn" data-close>✕</button></div>
+            </div>
+          </div>
+
+          <!-- Shape overlay -->
+          <div class="shape-svg" id="shapeSvg" style="display:none">
+            <h3 style="color:white">Overlay circular</h3>
+            <p class="muted" style="text-align:center;width:80%">Un overlay con forma, centrado y con transparencia</p>
+            <div style="margin-top:12px"><button class="close-btn" data-close>OK</button></div>
+          </div>
+
+          <!-- Gradient animated background -->
+          <div class="animated-bg" id="animatedBg" style="display:none"></div>
+          <div class="modal" id="gradientInfo" style="display:none; z-index: 2; position: relative;">
+            <h3>Degradado animado</h3>
+            <p class="muted">Fondo con degradado en movimiento sobre el contenido.</p>
+            <div style="margin-top:12px;text-align:right"><button class="btn" data-close>Cerrar</button></div>
+          </div>
+
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script>
+/* Módulo overlay: gestiona apertura/cierre y modos
+   - Los overlays no eliminan contenido: el DOM del .content se mantiene.
+   - Sidebar tiene z-index mayor que el overlay para que no quede cubierta.
+*/
+
+(function(){
+  const container = document.getElementById('container');
+  const overlay = document.getElementById('overlay');
+
+  // inner blocks
+  const classicModal = document.getElementById('classicModal');
+  const sidePanel = document.getElementById('sidePanel');
+  const barPanel = document.getElementById('barPanel');
+  const shapeSvg = document.getElementById('shapeSvg');
+  const animatedBg = document.getElementById('animatedBg');
+  const gradientInfo = document.getElementById('gradientInfo');
+
+  // buttons from sidebar
+  document.querySelectorAll('.sidebar .btn[data-overlay]').forEach(btn=>{
+    btn.addEventListener('click', ()=> {
+      const type = btn.getAttribute('data-overlay');
+      openOverlay(type);
+    });
+  });
+
+  // close all
+  document.getElementById('btnCloseAll').addEventListener('click', ()=> closeOverlay());
+
+  // close buttons inside overlays (delegation)
+  overlay.addEventListener('click', (e)=>{
+    // close when click outside inner panels: allow click inside inner panels (stopPropagation used)
+    if(e.target === overlay){
+      closeOverlay();
+    }
+  });
+
+  // delegate clicks on elements with data-close
+  overlay.addEventListener('click', (e)=>{
+    if(e.target.closest('[data-close]')) closeOverlay();
+  });
+
+  // ESC key to close
+  document.addEventListener('keydown', (e)=> { if(e.key === 'Escape') closeOverlay(); });
+
+  // Prevent clicks inside inner panels from bubbling to overlay
+  [classicModal, sidePanel, barPanel, shapeSvg, gradientInfo].forEach(el=>{
+    if(!el) return;
+    el.addEventListener('click', (ev)=> ev.stopPropagation());
+  });
+
+  // Main function: prepara y muestra overlay según tipo
+  function openOverlay(type){
+    // reset state: hide all inner elements and classes
+    overlay.className = 'overlay';
+    overlay.setAttribute('aria-hidden', 'false');
+    for(const el of [classicModal, sidePanel, barPanel, shapeSvg, animatedBg, gradientInfo]){
+      if(el) el.style.display = 'none';
+    }
+
+    // configura por tipo
+    switch(type){
+      case 'classic':
+        overlay.classList.add('classic','open');
+        classicModal.style.display = 'block';
+        // focus for accessibility
+        setTimeout(()=> classicModal.querySelector('[data-close]')?.focus(), 120);
+        break;
+
+      case 'side':
+        overlay.classList.add('side','open');
+        sidePanel.style.display = 'block';
+        // ensure coming from right (default)
+        overlay.classList.remove('left');
+        break;
+
+      case 'side-left':
+        overlay.classList.add('side','left','open');
+        sidePanel.style.display = 'block';
+        break;
+
+      case 'bar-top':
+        overlay.classList.add('bar','top','open');
+        barPanel.style.display = 'flex';
+        break;
+
+      case 'bar-bottom':
+        overlay.classList.add('bar','bottom','open');
+        barPanel.style.display = 'flex';
+        break;
+
+      case 'shape':
+        overlay.classList.add('shape','open');
+        shapeSvg.style.display = 'grid';
+        break;
+
+      case 'gradient':
+        overlay.classList.add('gradient','open');
+        animatedBg.style.display = 'block';
+        gradientInfo.style.display = 'block';
+        break;
+
+      default:
+        console.warn('Tipo de overlay desconocido:', type);
+        break;
+    }
+  }
+
+  function closeOverlay(){
+    // quitar clase open y esconder internals
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    // opcional: small delay to fully hide visuals if you use animations
+    setTimeout(()=> {
+      for(const el of [classicModal, sidePanel, barPanel, shapeSvg, animatedBg, gradientInfo]){
+        if(el) el.style.display = 'none';
+      }
+      // remove all mode classes to reset
+      overlay.className = 'overlay';
+    }, 360);
+  }
+
+  // Responsiveness note: overlay is positioned absolute inside .container,
+  // so it always matches the visible area of the container (not the whole window).
+  // If you want overlays to cover the entire viewport but still avoid the sidebar,
+  // you can compute a fixed overlay with left = sidebar.offsetWidth and position:fixed.
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Demo Avanzada: Overlays Animados</title>
+<style>
+  :root{
+    --sidebar-w: 220px;
+    --bg: #071023;
+    --panel: #0b1220;
+    --muted: #aebfcc;
+    --accent-a: #4facfe;
+    --accent-b: #845ec2;
+    --sidebar-z: 2200;
+    --overlay-z: 1200;
+    --transition: 360ms cubic-bezier(.2,.9,.25,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#040611,#07122a);font-family:Inter,system-ui,Arial;color:var(--muted);-webkit-font-smoothing:antialiased}
+  .app{display:flex;min-height:100vh;gap:18px;padding:18px;align-items:flex-start}
+
+  /* ========== SIDEBAR (SIEMPRE VISIBLE) ========== */
+  .sidebar{
+    width:var(--sidebar-w);
+    min-width:var(--sidebar-w);
+    background:linear-gradient(180deg,var(--panel),#071121);
+    padding:12px;border-radius:12px;box-shadow:0 18px 60px rgba(2,6,23,0.6);
+    position:relative;z-index:var(--sidebar-z);display:flex;flex-direction:column;gap:10px;
+  }
+  .logo{height:48px;border-radius:8px;background:linear-gradient(135deg,var(--accent-a),var(--accent-b));box-shadow:0 10px 30px rgba(78,120,240,0.12)}
+  button.btn{padding:10px 12px;border-radius:8px;border:0;background:linear-gradient(90deg,var(--accent-a),var(--accent-b));color:white;cursor:pointer;transition:transform var(--transition);text-align:left}
+  button.btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+  .muted{color:var(--muted);font-size:.95rem}
+
+  /* ========== MAIN & CONTAINER ========== */
+  .main{flex:1;display:flex;flex-direction:column;gap:12px}
+  .container{
+    position:relative; /* overlays are absolute inside here */
+    border-radius:12px;padding:16px;background:linear-gradient(180deg,#061123,#071022);box-shadow:0 18px 80px rgba(0,0,0,0.6);overflow:hidden;
+    min-height:72vh;
+  }
+
+  /* Wrapper del contenido que será transformado por algunas animaciones (3D, zoom, blur) */
+  .content-wrapper{
+    transition: transform var(--transition), filter var(--transition), opacity var(--transition);
+    transform-origin:center center;
+  }
+
+  .content{
+    padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    max-height:70vh;overflow:auto;
+  }
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:10px;margin-bottom:12px;color:#e7eefc}
+
+  /* base overlay: position absolute para ajustarse al contenedor */
+  .overlay {
+    position:absolute; inset:0; z-index:var(--overlay-z);
+    pointer-events:none; opacity:0; transition:opacity 240ms ease;
+    display:block;
+  }
+  .overlay.open{pointer-events:auto; opacity:1}
+
+  /* ---------- 1) PARTICLES (canvas) ---------- */
+  .overlay.particles { background: rgba(0,0,0,0.45); display:flex;align-items:center;justify-content:center; }
+  .overlay.particles .panel { position:relative; z-index:2; background:rgba(255,255,255,0.03); padding:18px;border-radius:12px; max-width:760px; text-align:center; box-shadow:0 28px 80px rgba(0,0,0,0.6) }
+  .overlay.particles canvas { position:absolute; inset:0; width:100%; height:100%; z-index:1; display:block }
+
+  /* ---------- 2) BLUR DYNAMIC ---------- */
+  /* blur se aplica al .content-wrapper via JS (class .blurred), overlay solo muestra un panel */
+  .overlay.blur { background: rgba(0,0,0,0.25); display:flex;align-items:center;justify-content:center; }
+  .overlay.blur .panel{ background:rgba(255,255,255,0.03); padding:16px;border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,0.6) }
+
+  /* ---------- 3) TRANSITION 3D (flip) ---------- */
+  .overlay.flip { background: linear-gradient(180deg, rgba(0,0,0,0.10), rgba(0,0,0,0.15)); display:flex; align-items:center; justify-content:center; }
+  .overlay.flip .panel{ background:rgba(255,255,255,0.03); padding:18px;border-radius:12px; box-shadow:0 30px 80px rgba(0,0,0,0.6) }
+
+  /* ---------- 4) WAVE RIPPLE ---------- */
+  .overlay.ripple { background: rgba(0,0,0,0.35); position:absolute; inset:0; }
+  .ripple .circle {
+    position:absolute; width:20px;height:20px;border-radius:50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.28), rgba(255,255,255,0.06));
+    transform:translate(-50%,-50%) scale(0); pointer-events:none;
+    animation: rippleGrow 700ms cubic-bezier(.2,.9,.25,1) forwards;
+    box-shadow:0 20px 80px rgba(0,0,0,0.5);
+  }
+  @keyframes rippleGrow { to { transform: translate(-50%,-50%) scale(60); opacity: 1; } }
+
+  /* ---------- 5) MOSAIC TILES ---------- */
+  .overlay.mosaic { background: rgba(0,0,0,0.32); overflow:hidden; position:absolute; inset:0; }
+  .overlay.mosaic .tile {
+    position:absolute; background:rgba(255,255,255,0.03); backdrop-filter: blur(2px);
+    width:80px;height:60px;border-radius:6px; transition: transform 600ms cubic-bezier(.2,.9,.25,1), opacity 360ms;
+  }
+
+  /* ---------- 6) ZOOM PROGRESSIVE ---------- */
+  .overlay.zoom { background: rgba(8,10,18,0.6); display:flex;align-items:center;justify-content:center; }
+  .overlay.zoom .panel{ background:rgba(255,255,255,0.03); padding:18px;border-radius:12px; box-shadow:0 28px 90px rgba(0,0,0,0.6); max-width:880px; overflow:auto; max-height:86vh; }
+
+  /* common close button */
+  .close-btn {
+    position:absolute; right:12px; top:12px;
+    background: rgba(255,255,255,0.04); color:var(--muted); border:0; padding:8px 10px; border-radius:8px; cursor:pointer;
+  }
+  .panel .actions{ margin-top:12px; text-align:right; }
+
+  /* responsive */
+  @media (max-width:900px){
+    .app{padding:12px;flex-direction:column}
+    .sidebar{width:100%;min-width:auto;display:flex;flex-direction:row;gap:8px;padding:8px;border-radius:8px;overflow:auto}
+    .container{min-height:60vh}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar" aria-label="barra lateral">
+    <div class="logo" aria-hidden></div>
+    <button class="btn" data-type="particles">1 · Overlay partículas</button>
+    <button class="btn" data-type="blur">2 · Overlay desenfoque</button>
+    <button class="btn" data-type="flip">3 · Overlay 3D (flip)</button>
+    <button class="btn" data-type="ripple">4 · Overlay onda (ripple)</button>
+    <button class="btn" data-type="mosaic">5 · Overlay mosaico</button>
+    <button class="btn" data-type="zoom">6 · Overlay zoom</button>
+    <button class="btn secondary" id="closeAll">Cerrar overlays</button>
+    <div style="flex:1"></div>
+    <div class="muted">Prueba cada botón. Cierra con Esc, clic fuera o el botón de cierre.</div>
+  </aside>
+
+  <main class="main">
+    <section class="container" id="container" aria-live="polite">
+      <!-- Wrappe donde aplicamos transformaciones / blur / scale / 3D -->
+      <div class="content-wrapper" id="contentWrapper">
+        <div class="content" id="content">
+          <!-- ejemplo de contenido persistente -->
+          <div class="card"><h3 style="margin:0;color:#fff">Título principal</h3><p class="muted">Este contenido permanece debajo de los overlays y no se borra. Interactúa con los botones a la izquierda.</p></div>
+          <div class="card"><h3 style="margin:0;color:#fff">Galería</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <img src="https://picsum.photos/seed/1/320/180" style="width:240px;border-radius:8px">
+              <img src="https://picsum.photos/seed/2/320/180" style="width:240px;border-radius:8px">
+              <img src="https://picsum.photos/seed/3/320/180" style="width:240px;border-radius:8px">
+            </div>
+          </div>
+          <div class="card"><h3 style="margin:0;color:#fff">Texto largo</h3>
+            <p class="muted">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Curabitur nec nibh a lorem posuere tempus. Suspendisse potenti. Praesent at velit in mi facilisis tristique. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas.</p>
+          </div>
+          <div class="card"><h3 style="margin:0;color:#fff">Video (ejemplo)</h3>
+            <video controls style="width:100%;max-width:720px;border-radius:8px">
+              <source src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4" type="video/mp4">
+              Tu navegador no soporta video.
+            </video>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- OVERLAYS (cada uno oculto por defecto) ---------- -->
+
+      <!-- 1) Partículas -->
+      <div class="overlay particles" id="overlay-particles" aria-hidden="true" style="display:none">
+        <canvas id="particlesCanvas"></canvas>
+        <div class="panel" role="dialog" aria-modal="true">
+          <button class="close-btn" data-close>✕</button>
+          <h3 style="margin-top:0;color:#fff">Partículas flotantes</h3>
+          <p class="muted">Fondo con partículas animadas. Interactúa con el botón de abajo.</p>
+          <div class="actions"><button class="btn" data-close>Continuar</button></div>
+        </div>
+      </div>
+
+      <!-- 2) Blur dynamic -->
+      <div class="overlay blur" id="overlay-blur" aria-hidden="true" style="display:none">
+        <div class="panel" role="dialog" aria-modal="true">
+          <button class="close-btn" data-close>✕</button>
+          <h3 style="margin-top:0;color:#fff">Desenfoque dinámico</h3>
+          <p class="muted">El contenido de fondo se desenfoca progresivamente al abrir. Se revierte al cerrar.</p>
+          <div class="actions"><button class="btn" data-close>Cerrar</button></div>
+        </div>
+      </div>
+
+      <!-- 3) Flip 3D -->
+      <div class="overlay flip" id="overlay-flip" aria-hidden="true" style="display:none">
+        <div class="panel" role="dialog" aria-modal="true">
+          <button class="close-btn" data-close>✕</button>
+          <h3 style="margin-top:0;color:#fff">Transición 3D</h3>
+          <p class="muted">Se aplica una rotación 3D al contenido y se muestra este panel frontal.</p>
+          <div class="actions"><button class="btn" data-close>Volver</button></div>
+        </div>
+      </div>
+
+      <!-- 4) Ripple / wave -->
+      <div class="overlay ripple" id="overlay-ripple" aria-hidden="true" style="display:none"></div>
+
+      <!-- 5) Mosaic tiles -->
+      <div class="overlay mosaic" id="overlay-mosaic" aria-hidden="true" style="display:none"></div>
+
+      <!-- 6) Zoom progressive (overlay con scroll y multimedia interno) -->
+      <div class="overlay zoom" id="overlay-zoom" aria-hidden="true" style="display:none">
+        <div class="panel" role="dialog" aria-modal="true">
+          <button class="close-btn" data-close>✕</button>
+          <h3 style="margin-top:0;color:#fff">Zoom progresivo</h3>
+          <p class="muted">El contenido se aleja (scale down) mientras este overlay aparece. Contenido interno con scroll:</p>
+          <div style="margin-top:10px;max-height:50vh;overflow:auto;padding-right:8px">
+            <p class="muted">Contenido scrollable dentro del overlay. Aquí puedes poner texto, imágenes o video.</p>
+            <img src="https://picsum.photos/seed/zoom/800/420" style="width:100%;border-radius:8px;margin-bottom:8px">
+            <p class="muted">Más texto de ejemplo para habilitar scroll y mostrar que funciona correctamente.</p>
+            <video controls style="width:100%;border-radius:8px;margin-top:8px">
+              <source src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div class="actions"><button class="btn" data-close>Cerrar</button></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+</div>
+
+<script>
+/* ======================
+   Módulo principal JS
+   - Abre/cierra overlays
+   - Implementa partículas, ripple, mosaic, blur, flip, zoom
+   - Mantiene el contenido original intacto
+   ====================== */
+
+(function(){
+  // elementos
+  const sidebarBtns = document.querySelectorAll('.sidebar button.btn[data-type]');
+  const closeAllBtn = document.getElementById('closeAll');
+  const container = document.getElementById('container');
+  const contentWrapper = document.getElementById('contentWrapper');
+
+  // overlays
+  const overlayParticles = document.getElementById('overlay-particles');
+  const overlayBlur = document.getElementById('overlay-blur');
+  const overlayFlip = document.getElementById('overlay-flip');
+  const overlayRipple = document.getElementById('overlay-ripple');
+  const overlayMosaic = document.getElementById('overlay-mosaic');
+  const overlayZoom = document.getElementById('overlay-zoom');
+
+  // helper: all overlays list
+  const overlays = [overlayParticles, overlayBlur, overlayFlip, overlayRipple, overlayMosaic, overlayZoom];
+
+  // utility: show/hide generic
+  function show(elem){
+    if(!elem) return;
+    elem.style.display = 'block';
+    // small reflow then add open class
+    requestAnimationFrame(()=> elem.classList.add('open'));
+    elem.setAttribute('aria-hidden', 'false');
+  }
+  function hide(elem){
+    if(!elem) return;
+    elem.classList.remove('open');
+    elem.setAttribute('aria-hidden', 'true');
+    // after transition hide display
+    setTimeout(()=> { if(elem) elem.style.display = 'none'; }, 420);
+  }
+  function closeAll(){
+    // reverse visual effects (blur/flip/zoom) before hiding overlays
+    contentWrapper.classList.remove('blurred','flipped','zoomed','scaled-down');
+    // stop particles
+    stopParticles();
+    // remove mosaic tiles
+    clearMosaic();
+    // remove ripples left
+    overlayRipple.innerHTML = '';
+    overlays.forEach(hide);
+  }
+
+  // close all events
+  closeAllBtn.addEventListener('click', closeAll);
+
+  // add close handling for click outside and data-close buttons for each overlay
+  overlays.forEach(o=>{
+    if(!o) return;
+    // click outside: if click target is overlay itself, close
+    o.addEventListener('click', function(ev){
+      if(ev.target === o){
+        closeAll();
+      }
+    });
+    // delegation: data-close
+    o.addEventListener('click', function(ev){
+      if(ev.target.closest('[data-close]')) {
+        closeAll();
+      }
+    });
+  });
+
+  // ESC to close
+  document.addEventListener('keydown', (e)=> { if(e.key === 'Escape') closeAll(); });
+
+  /* ======== 1) PARTICLES ======== */
+  let particleRAF = null;
+  let particlesCtx = null;
+  let particlesArr = [];
+  const particlesCanvas = document.getElementById('particlesCanvas');
+  function startParticles(){
+    if(!particlesCanvas) return;
+    // size canvas to container
+    particlesCanvas.width = container.clientWidth;
+    particlesCanvas.height = container.clientHeight;
+    particlesCtx = particlesCanvas.getContext('2d');
+    // create particles
+    particlesArr = [];
+    const count = Math.round((particlesCanvas.width * particlesCanvas.height) / 70000) + 18;
+    for(let i=0;i<count;i++){
+      particlesArr.push({
+        x: Math.random() * particlesCanvas.width,
+        y: Math.random() * particlesCanvas.height,
+        r: 1 + Math.random()*3,
+        vx: (Math.random()-0.5) * 0.6,
+        vy: (Math.random()-0.5) * 0.6,
+        alpha: 0.3 + Math.random()*0.7,
+        hue: Math.floor(180 + Math.random()*120)
+      });
+    }
+    // animate
+    function tick(){
+      particlesCtx.clearRect(0,0,particlesCanvas.width,particlesCanvas.height);
+      for(const p of particlesArr){
+        p.x += p.vx;
+        p.y += p.vy;
+        // bounce
+        if(p.x < -20) p.x = particlesCanvas.width + 20;
+        if(p.x > particlesCanvas.width + 20) p.x = -20;
+        if(p.y < -20) p.y = particlesCanvas.height + 20;
+        if(p.y > particlesCanvas.height + 20) p.y = -20;
+        particlesCtx.beginPath();
+        const grad = particlesCtx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*6);
+        grad.addColorStop(0, `hsla(${p.hue}, 90%, 64%, ${0.95*p.alpha})`);
+        grad.addColorStop(1, `rgba(255,255,255,0)`);
+        particlesCtx.fillStyle = grad;
+        particlesCtx.arc(p.x,p.y,p.r*3,0,Math.PI*2);
+        particlesCtx.fill();
+      }
+      particleRAF = requestAnimationFrame(tick);
+    }
+    cancelAnimationFrame(particleRAF);
+    particleRAF = requestAnimationFrame(tick);
+    // handle resize
+    window.addEventListener('resize', resizeParticles);
+  }
+  function resizeParticles(){
+    if(!particlesCanvas) return;
+    particlesCanvas.width = container.clientWidth;
+    particlesCanvas.height = container.clientHeight;
+  }
+  function stopParticles(){
+    if(particleRAF) cancelAnimationFrame(particleRAF);
+    particleRAF = null;
+    if(particlesCtx) particlesCtx.clearRect(0,0,particlesCanvas.width,particlesCanvas.height);
+    particlesArr = [];
+    window.removeEventListener('resize', resizeParticles);
+  }
+
+  /* ======== 2) BLUR DYNAMIC ======== */
+  // we'll toggle class on contentWrapper to apply CSS filter via class
+  // add CSS rule dynamically to ease control
+  const style = document.createElement('style');
+  style.textContent = `
+    .content-wrapper.blurred { filter: blur(0px); transition: filter ${Math.max(260,200)}ms ease; }
+    .content-wrapper.blurred.active { filter: blur(8px); }
+  `;
+  document.head.appendChild(style);
+
+  /* ======== 3) FLIP 3D ======== */
+  // apply class 'flipped' that transforms contentWrapper
+  const styleFlip = document.createElement('style');
+  styleFlip.textContent = `
+    .content-wrapper.flipped { transform-origin:center center; transition: transform ${Math.max(440,300)}ms cubic-bezier(.2,.9,.25,1); }
+    .content-wrapper.flipped.active { transform: perspective(1000px) rotateY(-18deg) translateZ(-40px) scale(.96); filter:brightness(.92); }
+  `;
+  document.head.appendChild(styleFlip);
+
+  /* ======== 6) ZOOM progressive ======== */
+  const styleZoom = document.createElement('style');
+  styleZoom.textContent = `
+    .content-wrapper.zoomed{ transition: transform ${Math.max(420,300)}ms cubic-bezier(.2,.9,.25,1), filter ${Math.max(420,300)}ms ease; }
+    .content-wrapper.zoomed.active { transform: scale(.86) translateZ(0); filter: saturate(.9) contrast(.92); opacity:.95; }
+  `;
+  document.head.appendChild(styleZoom);
+
+  /* ======== 5) MOSAIC TILES ======== */
+  let mosaicTiles = [];
+  function buildMosaic(){
+    clearMosaic();
+    const cols = Math.max(3, Math.floor(container.clientWidth / 90));
+    const rows = Math.max(3, Math.floor(container.clientHeight / 70));
+    const w = Math.ceil(container.clientWidth / cols);
+    const h = Math.ceil(container.clientHeight / rows);
+    const frag = document.createDocumentFragment();
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        tile.style.left = (c*w) + 'px';
+        tile.style.top = (r*h) + 'px';
+        tile.style.width = w + 'px';
+        tile.style.height = h + 'px';
+        tile.style.opacity = '1';
+        tile.style.transform = 'translate(0,0)';
+        frag.appendChild(tile);
+        mosaicTiles.push(tile);
+      }
+    }
+    overlayMosaic.appendChild(frag);
+    // animate tiles outward
+    requestAnimationFrame(()=> {
+      mosaicTiles.forEach((tile,i)=>{
+        const dx = ((Math.random()-0.5) * 2) * 200;
+        const dy = ((Math.random()-0.5) * 2) * 200;
+        tile.style.transitionDelay = (i*6) + 'ms';
+        tile.style.transform = `translate(${dx}px, ${dy}px) rotate(${(Math.random()-0.5)*30}deg)`;
+        tile.style.opacity = '0';
+      });
+    });
+  }
+  function clearMosaic(){
+    mosaicTiles.forEach(t=> t.remove());
+    mosaicTiles = [];
+  }
+
+  /* ======== 4) RIPPLE / wave ======== */
+  function createRipple(x,y){
+    const circle = document.createElement('div');
+    circle.className = 'circle';
+    circle.style.left = x + 'px';
+    circle.style.top = y + 'px';
+    overlayRipple.appendChild(circle);
+    // remove after animation
+    setTimeout(()=> { circle.remove(); }, 900);
+  }
+
+  /* ======== OPEN BY TYPE (main handler) ======== */
+  function openOverlay(type, ev){
+    closeAllOverlaysBut(type); // ensure single overlay visible
+    switch(type){
+      case 'particles':
+        show(overlayParticles);
+        startParticles();
+        break;
+      case 'blur':
+        show(overlayBlur);
+        // animate blur progressively
+        contentWrapper.classList.add('blurred');
+        // allow tiny delay then active
+        requestAnimationFrame(()=> requestAnimationFrame(()=> contentWrapper.classList.add('active')));
+        break;
+      case 'flip':
+        show(overlayFlip);
+        contentWrapper.classList.add('flipped');
+        requestAnimationFrame(()=> contentWrapper.classList.add('active'));
+        break;
+      case 'ripple':
+        show(overlayRipple);
+        // create ripple at click point relative to container
+        let cx = container.clientWidth/2, cy = container.clientHeight/2;
+        if(ev && ev.clientX !== undefined){
+          const rect = container.getBoundingClientRect();
+          cx = ev.clientX - rect.left;
+          cy = ev.clientY - rect.top;
+        }
+        createRipple(cx,cy);
+        // also show a small message panel (optional) - here we keep the ripple only
+        break;
+      case 'mosaic':
+        show(overlayMosaic);
+        buildMosaic();
+        break;
+      case 'zoom':
+        show(overlayZoom);
+        contentWrapper.classList.add('zoomed');
+        requestAnimationFrame(()=> contentWrapper.classList.add('active'));
+        break;
+      default:
+        console.warn('tipo desconocido', type);
+    }
+  }
+
+  function closeAllOverlaysBut(allowed){
+    // hide overlays except the allowed one
+    overlays.forEach(o => {
+      if(!o) return;
+      const id = o.id;
+      const mapping = {
+        'overlay-particles':'particles',
+        'overlay-blur':'blur',
+        'overlay-flip':'flip',
+        'overlay-ripple':'ripple',
+        'overlay-mosaic':'mosaic',
+        'overlay-zoom':'zoom'
+      }[id];
+      if(mapping !== allowed){
+        hide(o);
+      }else{
+        // allowed -> ensure shown
+      }
+    });
+    // clean certain effects before opening another
+    stopParticles();
+    clearMosaic();
+    overlayRipple.innerHTML = '';
+    // remove transform classes (they will be re-added when necessary)
+    contentWrapper.classList.remove('blurred','active','flipped','zoomed');
+    // small timeout to allow transitions before applying active classes in openOverlay
+    setTimeout(()=>{}, 20);
+  }
+
+  // attach sidebar buttons
+  sidebarBtns.forEach(btn=>{
+    btn.addEventListener('click', function(ev){
+      const type = btn.dataset.type;
+      openOverlay(type, ev);
+    });
+  });
+
+  // attach close control(s) already handled with delegation on overlays
+  // but add top-level closeAll triggered by closeAllBtn or overlay close buttons
+  // delegation for data-close inside overlays
+  document.addEventListener('click', (e)=>{
+    if(e.target.closest('[data-close]')){
+      closeAll();
+    }
+  });
+
+  // ensure clicking outside overlay content closes (we set pointer-events on overlay)
+  // overlays each have click listener that closes if e.target === overlay (set above in setup)
+
+  // Handle resize: adjust particles canvas and cleanup mosaic tiles sizes
+  window.addEventListener('resize', ()=> {
+    if(particlesCanvas && overlayParticles.style.display !== 'none'){
+      particlesCanvas.width = container.clientWidth;
+      particlesCanvas.height = container.clientHeight;
+    }
+    // rebuild mosaic if visible to adapt sizes
+    if(overlayMosaic && overlayMosaic.style.display !== 'none'){
+      clearMosaic();
+      buildMosaic();
+    }
+  });
+
+  // Expose closeAll for other controls
+  window.closeAll = closeAll;
+
+  // accessibility: focus management basic
+  // when an overlay opens, you might want to trap focus in a production app
+
+})(); // IIFE end
+</script>
+
+</body>
+</html>

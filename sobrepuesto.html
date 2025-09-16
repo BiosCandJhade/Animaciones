@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Overlay que no cubre la barra lateral</title>
+<style>
+  :root{
+    --sidebar-w: 260px;
+    --bg: #071023;
+    --panel: #0b1220;
+    --accent: linear-gradient(135deg,#4facfe,#845ec2);
+    --overlay-bg: rgba(0,0,0,0.70);
+    --overlay-z: 900;
+    --sidebar-z: 1000;
+    --transition: 240ms ease;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);font-family:Inter,system-ui,Arial;color:#cbd7e6}
+  /* Layout: sidebar + main */
+  .app{display:flex;min-height:100vh;gap:18px;padding:18px;}
+  .sidebar{
+    width:var(--sidebar-w);
+    min-width:var(--sidebar-w);
+    background:var(--panel);
+    border-radius:12px;
+    padding:14px;
+    position:relative;         /* en flujo (no fixed) pero con z-index alto */
+    z-index:var(--sidebar-z);  /* Siempre encima del overlay */
+    box-shadow:0 10px 30px rgba(0,0,0,0.6);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .sidebar .btn{
+    padding:10px 12px;border-radius:8px;border:0;background:linear-gradient(90deg,#4facfe,#845ec2);color:white;cursor:pointer;
+  }
+  .main{
+    flex:1;display:flex;flex-direction:column;gap:12px;
+  }
+
+  /* Contenedor principal: overlay se insertará aquí y usa position:absolute inset:0 */
+  .container{
+    position:relative;        /* importante: overlay absolute se posiciona respecto a este contenedor */
+    border-radius:12px;
+    background: linear-gradient(180deg,#061123,#071022);
+    padding:12px;
+    min-height:60vh;
+    overflow:hidden;
+  }
+
+  /* Área con contenido dinámico (es el que limpiaremos) */
+  .content{
+    height:400px; /* ejemplo; puede crecer o usar scroll interno */
+    overflow:auto;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border-radius:8px;
+    padding:12px;
+  }
+
+  /* El overlay que cubre TODO el .container (pero no la sidebar) */
+  .overlay{
+    position:absolute;
+    inset:0;                   /* top:0; right:0; bottom:0; left:0; */
+    background:var(--overlay-bg);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:white;
+    z-index:var(--overlay-z);  /* debajo de la sidebar (sidebar z-index es mayor) */
+    opacity:0;
+    pointer-events:none;
+    transition:opacity var(--transition), transform var(--transition);
+    transform: scale(0.99);
+  }
+  .overlay.open{
+    opacity:1;
+    pointer-events:auto;
+    transform: scale(1);
+  }
+
+  /* cuadro del mensaje dentro del overlay */
+  .overlay .panel{
+    background: rgba(255,255,255,0.04);
+    padding:20px;
+    border-radius:10px;
+    max-width:720px;
+    text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,0.7);
+  }
+
+  /* responsive: en pantallas pequeñas la sidebar pasa encima (arriba) */
+  @media (max-width:880px){
+    .app{flex-direction:column;}
+    .sidebar{width:100%;min-width:unset;flex-direction:row;padding:8px;overflow:auto;border-radius:10px;}
+    .sidebar .btn{flex:1}
+    /* la overlay sigue dentro de .container, por eso no cubre la barra superior */
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Barra lateral">
+      <button class="btn" id="btnClear">Limpiar y mostrar overlay</button>
+      <button class="btn" id="btnHideOverlay">Ocultar overlay</button>
+      <button class="btn" id="btnGen">Generar contenido (demo)</button>
+    </aside>
+
+    <main class="main">
+      <section class="container" id="container">
+        <h2 style="margin:0 0 8px 0;color:#fff">Contenedor principal</h2>
+        <div class="content" id="content">
+          <!-- Aquí va el contenido dinámico que podrá ser limpiado -->
+          <p class="muted">Contenido de ejemplo. Pulsa "Limpiar y mostrar overlay" para ver el comportamiento.</p>
+          <p class="muted">También puedes usar "Generar contenido" para poblar con elementos.</p>
+        </div>
+
+        <!-- Overlay: siempre es hijo directo de .container para cubrir solo esa área -->
+        <div class="overlay" id="overlay" role="dialog" aria-hidden="true">
+          <div class="panel" id="overlayPanel">
+            <h3 style="margin:0 0 6px 0">Contenedor limpio</h3>
+            <p style="margin:0 0 12px 0" class="muted">El contenido fue eliminado y este overlay lo cubre (no cubre la barra lateral).</p>
+            <button class="btn" id="btnCloseOverlay">Cerrar overlay</button>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+<script>
+  // Elementos
+  const btnClear = document.getElementById('btnClear');
+  const btnHideOverlay = document.getElementById('btnHideOverlay');
+  const btnGen = document.getElementById('btnGen');
+  const overlay = document.getElementById('overlay');
+  const content = document.getElementById('content');
+  const btnCloseOverlay = document.getElementById('btnCloseOverlay');
+
+  // Mostrar overlay y limpiar contenido del .content
+  function showOverlayAndClear(){
+    // 1) Limpiar solo el contenido (no tocamos el overlay)
+    content.innerHTML = ''; // elimina todo dentro de .content
+
+    // 2) (Opcional) dejar un mensaje o elemento que no queramos eliminar
+    // content.appendChild(document.createTextNode('Area vacía.'));
+
+    // 3) Mostrar overlay (es hijo de .container, así cubre sólo esa área)
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden','false');
+
+    // 4) Accesibilidad: focusear el botón de cerrar
+    setTimeout(()=> btnCloseOverlay.focus(), 120);
+  }
+
+  function hideOverlay(){
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden','true');
+  }
+
+  btnClear.addEventListener('click', showOverlayAndClear);
+  btnHideOverlay.addEventListener('click', hideOverlay);
+  btnCloseOverlay.addEventListener('click', hideOverlay);
+
+  // cerrar con Esc
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'Escape') hideOverlay();
+  });
+
+  // Ocultar overlay si se hace click fuera del panel (pero dentro del overlay)
+  overlay.addEventListener('click', (e)=>{
+    if(e.target === overlay) hideOverlay();
+  });
+
+  // Botón demo: genera contenido dentro del content para probar
+  btnGen.addEventListener('click', ()=>{
+    content.innerHTML = '';
+    for(let i=1;i<=12;i++){
+      const p = document.createElement('p');
+      p.textContent = 'Elemento generado #' + i;
+      p.style.padding = '8px 10px';
+      p.style.borderRadius = '8px';
+      p.style.margin = '8px 0';
+      p.style.background = 'linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))';
+      content.appendChild(p);
+    }
+    // si el overlay estaba abierto, lo cerramos
+    hideOverlay();
+  });
+
+  // NOTA:
+  // - overlay está dentro de .container y por tanto "se ajusta dinámicamente" a su tamaño.
+  // - la sidebar tiene mayor z-index (1000) que overlay (900), por eso siempre queda visible.
+  // - si en mobile la sidebar pasa arriba (cambia el layout), overlay sigue sin cubrirla
+  //   porque está dentro de .container (no es fijo en toda la ventana).
+</script>
+</body>
+</html>

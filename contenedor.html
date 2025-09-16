@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Propuesta - Contenedor con generación aleatoria</title>
+<style>
+  :root{
+    --sidebar-w: 220px;
+    --bg: #071023;
+    --panel: #0b1220;
+    --accent: linear-gradient(135deg,#4facfe,#845ec2);
+    --muted: #9fb0c8;
+    --card: #0f1724;
+    --glass: rgba(255,255,255,0.03);
+    --shadow: 0 18px 40px rgba(2,8,23,0.6);
+    --radius: 12px;
+    --transition: 300ms cubic-bezier(.2,.9,.25,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);font-family:Inter,system-ui,Arial;color:var(--muted)}
+
+  /* Contenedor general */
+  .app{
+    display:flex;min-height:100vh;gap:18px;padding:18px;
+  }
+
+  /* Barra lateral fija a la izquierda */
+  .sidebar{
+    width:var(--sidebar-w);min-width:var(--sidebar-w);background:var(--panel);border-radius:12px;padding:16px;box-shadow:var(--shadow);position:sticky;top:18px;height:calc(100vh - 36px);display:flex;flex-direction:column;gap:12px;align-items:stretch;
+  }
+  .logo{height:48px;border-radius:10px;background:var(--accent);box-shadow:0 8px 30px rgba(130,90,200,0.12)}
+  .btn{padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--muted);cursor:pointer;transition:all var(--transition);text-align:left}
+  .btn:hover{transform:translateY(-4px);box-shadow:0 12px 30px rgba(2,6,23,0.45)}
+  .btn.primary{background:linear-gradient(90deg,#4facfe,#845ec2);color:#fff;border:none}
+
+  /* Contenedor principal (derecha de la sidebar) */
+  .main-wrap{flex:1;display:flex;flex-direction:column;gap:12px}
+  .header{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));box-shadow:var(--shadow)}
+  .container{
+    position:relative;flex:1;border-radius:12px;background:linear-gradient(180deg,#061123,#071022);overflow:hidden;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;
+  }
+
+  /* Área donde se genera el contenido scrollable */
+  .content-area{
+    position:relative;flex:1;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.00));overflow:auto;padding:12px;min-height:200px;
+  }
+  /* Esta es la lona donde colocaremos los 30 cuadros. Tiene altura hasta 2000px */
+  .canvas{
+    position:relative;height:2000px;min-height:400px;width:100%;background:linear-gradient(180deg, rgba(255,255,255,0.01) 0%, rgba(255,255,255,0.00) 60%);border-radius:8px;overflow:visible;
+  }
+
+  /* Cuadros que se generarán */
+  .box{
+    position:absolute;border-radius:8px;padding:8px;color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(2,6,23,0.6);transition:transform 280ms ease, box-shadow 280ms ease, opacity 280ms ease;
+    background:linear-gradient(180deg,#2b6bff,#845ec2);
+    cursor:pointer;user-select:none;
+  }
+  .box:hover{transform:translateY(-8px) scale(1.02);box-shadow:0 28px 80px rgba(2,6,23,0.7)}
+
+  /* Overlay que cubre completamente el área del contenedor (excepto sidebar) */
+  .cover{
+    position:absolute;inset:0;background:rgba(3,6,20,0.85);display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.1rem;z-index:60;opacity:0;pointer-events:none;transition:opacity var(--transition);
+  }
+  .cover.open{opacity:1;pointer-events:auto}
+  .cover .message{max-width:720px;padding:20px;border-radius:10px;background:rgba(255,255,255,0.03);box-shadow:0 18px 60px rgba(0,0,0,0.6);text-align:center}
+
+  /* helpers */
+  .row{display:flex;gap:8px}
+  .muted{color:var(--muted)}
+
+  /* Responsive adjustments */
+  @media (max-width:880px){
+    .app{padding:12px}
+    .sidebar{position:relative;width:100%;min-width:unset;height:auto;display:flex;flex-direction:row;gap:8px;padding:8px;overflow:auto}
+    .main-wrap{margin-top:8px}
+    /* On small screens reduce left constraint (we will adapt in JS as well) */
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Barra de botones">
+      <div class="logo" aria-hidden></div>
+      <button class="btn primary" id="btnGenerate">Generar contenido</button>
+      <button class="btn" id="btnClear">Limpieza (eliminar)</button>
+      <button class="btn" id="btnScrollTop">Ir arriba</button>
+      <div style="flex:1"></div>
+      <div class="muted" style="font-size:0.85rem">Propuesta: generación de 30 cuadros sin colisión y scroll hasta 2000px</div>
+    </aside>
+
+    <main class="main-wrap">
+      <div class="header"><div><strong style="color:#fff">Contenedor principal</strong><div class="muted">Este área recibirá el contenido generado</div></div><div class="muted">Resizable / Responsive</div></div>
+
+      <section class="container" id="container">
+        <div class="content-area" id="contentArea">
+          <!-- canvas donde se colocan los cuadros -->
+          <div class="canvas" id="canvas">
+            <!-- elementos generados aparecerán aquí -->
+          </div>
+        </div>
+
+        <!-- overlay que aparece al limpiar y cubre solo el contenedor (no la sidebar) -->
+        <div class="cover" id="cover" role="alertdialog" aria-modal="true">
+          <div class="message">
+            <h3 style="margin-top:0">Contenido eliminado</h3>
+            <p class="muted">Se ha eliminado todo el contenido del área principal. Clic fuera o en el botón para cerrar.</p>
+            <div style="height:12px"></div>
+            <button class="btn primary" id="btnCloseCover">Cerrar</button>
+          </div>
+        </div>
+
+      </section>
+    </main>
+
+  </div>
+
+<script>
+/* =====================================
+  Lógica JS para: generación de cuadros
+  - evita colisiones
+  - respeta left entre 300px y 800px (adaptable en pantallas pequeñas)
+  - asegura algunos cuadros cerca del bottom (>=1800px)
+  - limpieza que muestra overlay que cubre sólo el contenedor
+===================================== */
+(function(){
+  const btnGenerate = document.getElementById('btnGenerate');
+  const btnClear = document.getElementById('btnClear');
+  const btnCloseCover = document.getElementById('btnCloseCover');
+  const btnScrollTop = document.getElementById('btnScrollTop');
+  const canvas = document.getElementById('canvas');
+  const contentArea = document.getElementById('contentArea');
+  const cover = document.getElementById('cover');
+  const container = document.getElementById('container');
+
+  // Configurables
+  const TOTAL_BOXES = 30;
+  const CANVAS_HEIGHT = 2000; // px
+  const LEFT_MIN_PX = 300;
+  const LEFT_MAX_PX = 800;
+  const BOTTOM_ZONE_MIN = 1800; // top >= 1800 for some boxes
+  const BOTTOM_FORCE_COUNT = Math.max(4, Math.floor(TOTAL_BOXES * 0.15)); // aseguremos 4-5
+  const MAX_ATTEMPTS = 500; // para encontrar posición sin colisiones
+
+  // Limpia el canvas
+  function clearCanvas(){
+    canvas.innerHTML = '';
+  }
+
+  // Mostrar overlay cover (que cubre la sección .container)
+  function showCover(){
+    cover.classList.add('open');
+    // bloquear scroll del contenidoArea para claridad
+    contentArea.style.pointerEvents = 'none';
+    contentArea.style.opacity = '.6';
+  }
+  function hideCover(){
+    cover.classList.remove('open');
+    contentArea.style.pointerEvents = '';
+    contentArea.style.opacity = '';
+  }
+
+  // Detect overlap entre dos rects
+  function rectsOverlap(a, b){
+    return !(a.left + a.width <= b.left ||
+             b.left + b.width <= a.left ||
+             a.top + a.height <= b.top ||
+             b.top + b.height <= a.top);
+  }
+
+  // Obtener rango left real dentro del canvas, respetando ancho y valores solicitados
+  function getLeftRange(boxWidth){
+    const canvasWidth = canvas.clientWidth;
+    let min = LEFT_MIN_PX;
+    let max = LEFT_MAX_PX;
+    // Si el canvas es más estrecho que LEFT_MIN_PX, adaptamos a porcentajes
+    if(canvasWidth <= LEFT_MIN_PX + 60){
+      min = Math.round(canvasWidth * 0.15);
+      max = Math.round(canvasWidth * 0.8);
+    } else {
+      // Asegurar que max no exceda canvasWidth - boxWidth
+      max = Math.min(max, canvasWidth - boxWidth - 12);
+      min = Math.min(min, Math.max(12, max - 500));
+      // Si por alguna razón min > max, invertir
+      if(min > max) [min, max] = [12, Math.max(12, canvasWidth - boxWidth - 12)];
+    }
+    return {min, max};
+  }
+
+  // Crea un solo cuadro con tamaño aleatorio y posición válida
+  function createBox(existingRects, forceBottom = false){
+    const w = 80 + Math.floor(Math.random() * 80); // 80..160
+    const h = 60 + Math.floor(Math.random() * 60); // 60..120
+    const leftRange = getLeftRange(w);
+    let attempt = 0;
+    while(attempt < MAX_ATTEMPTS){
+      attempt++;
+      let left;
+      if(forceBottom){
+        left = leftRange.min + Math.floor(Math.random() * (Math.max(1, leftRange.max - leftRange.min)));
+      } else {
+        left = leftRange.min + Math.floor(Math.random() * (Math.max(1, leftRange.max - leftRange.min)));
+      }
+      // top: entre 0 y CANVAS_HEIGHT - h. Si forceBottom, entre BOTTOM_ZONE_MIN..CANVAS_HEIGHT-h
+      let top;
+      if(forceBottom){
+        top = BOTTOM_ZONE_MIN + Math.floor(Math.random() * Math.max(1, (CANVAS_HEIGHT - h) - BOTTOM_ZONE_MIN));
+      } else {
+        top = Math.floor(Math.random() * Math.max(1, (CANVAS_HEIGHT - h)));
+      }
+
+      const candidate = {left, top, width: w, height: h};
+      // verificar colisiones
+      let overlaps = false;
+      for(const r of existingRects){ if(rectsOverlap(r, candidate)){ overlaps = true; break; } }
+      if(!overlaps){
+        // crear el elemento DOM
+        const el = document.createElement('div');
+        el.className = 'box';
+        el.style.width = w + 'px';
+        el.style.height = h + 'px';
+        el.style.left = left + 'px';
+        el.style.top = top + 'px';
+        el.textContent = '' + (existingRects.length + 1);
+        // estilos variados
+        el.style.background = `linear-gradient(180deg, hsl(${Math.floor(Math.random()*360)} 80% 55%), hsl(${Math.floor(Math.random()*360)} 60% 45%))`;
+        // añadir interacción: al click, centrar en pantalla
+        el.addEventListener('click', (ev)=>{
+          // scroll the contentArea to show the clicked box nicely
+          const rect = el.getBoundingClientRect();
+          const canvasRect = canvas.getBoundingClientRect();
+          // compute desired scrollTop so the element is centered vertically
+          const desiredTop = el.offsetTop - (contentArea.clientHeight/2) + (el.clientHeight/2);
+          contentArea.scrollTo({top: Math.max(0, desiredTop), behavior:'smooth'});
+          // small pulse animation
+          el.animate([
+            {transform: 'scale(1.02)'},
+            {transform: 'scale(1)'}
+          ],{duration:220, easing:'ease-out'});
+          ev.stopPropagation();
+        });
+
+        canvas.appendChild(el);
+        return {el, rect: candidate};
+      }
+    }
+    // si no encontró posición, devolver null
+    return null;
+  }
+
+  // Generar N cuadros evitando colisiones
+  function generateBoxes(){
+    clearCanvas();
+    canvas.style.height = CANVAS_HEIGHT + 'px';
+    const rects = [];
+
+    // elegir índices que forzaremos al fondo
+    const bottomIndices = new Set();
+    while(bottomIndices.size < BOTTOM_FORCE_COUNT){ bottomIndices.add(Math.floor(Math.random()*TOTAL_BOXES)); }
+
+    for(let i=0;i<TOTAL_BOXES;i++){
+      const forceBottom = bottomIndices.has(i);
+      const created = createBox(rects, forceBottom);
+      if(created){ rects.push(created.rect); }
+      else {
+        // si falla, intentar con menos restricciones (sin fuerza de fondo)
+        const fallback = createBox(rects, false);
+        if(fallback) rects.push(fallback.rect);
+        // si sigue sin lugar, simplemente saltar
+      }
+    }
+  }
+
+  // Botones
+  btnGenerate.addEventListener('click', ()=>{
+    generateBoxes();
+    // asegurarnos que el contenidoArea muestre el inicio
+    contentArea.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  btnClear.addEventListener('click', ()=>{
+    clearCanvas();
+    // mostrar overlay cover que cubre la sección container (no sidebar)
+    showCover();
+  });
+
+  btnCloseCover.addEventListener('click', hideCover);
+  // cerrar cover clicando fuera del mensaje
+  cover.addEventListener('click', (e)=>{ if(e.target === cover) hideCover(); });
+
+  btnScrollTop.addEventListener('click', ()=>{ contentArea.scrollTo({top:0,behavior:'smooth'}); });
+
+  // Ajustes responsivos: si la ventana cambia de tamaño, podríamos regenerar o ajustar posiciones mínimas.
+  window.addEventListener('resize', ()=>{
+    // opcional: si el canvas se hace mucho más pequeño, alertar o ajustar
+    // no forzamos regeneración automática, pero actualizamos el estilo height
+    canvas.style.height = CANVAS_HEIGHT + 'px';
+  });
+
+  // Inicial: vaciar canvas
+  clearCanvas();
+
+})();
+</script>
+</body>
+</html>
